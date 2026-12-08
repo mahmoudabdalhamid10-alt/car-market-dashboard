@@ -221,16 +221,23 @@ function applyQuery(){
   if(q.get("yMax")) { state.yMax = Number(q.get("yMax")); $("fYMax").value = state.yMax; }
 }
 
-function decode(p){
+function decode(p, extra){
   const d = p.dict;
-  return {meta: p.meta, rows: p.rows.map(r => [
-    d.b[r[0]], d.m[r[1]], r[2], r[3]*1000, d.t[r[4]], d.f[r[5]], d.y[r[6]], r[7]*1000, d.g[r[8]]
+  const raw = extra ? p.rows.concat(extra.rows) : p.rows;
+  return {meta: p.meta, rows: raw.map(r => [
+    d.b[r[0]], d.m[r[1]], r[2], r[3]*1000, d.t[r[4]], "", "", r[5]*1000, d.g[r[6]]
   ])};
 }
 
 async function boot(){
   const res = await fetch("data.json", {cache:"no-store"});
-  DATA = decode(await res.json());
+  const payload = await res.json();
+  let extra = null;
+  if (payload.meta && payload.meta.parts > 1) {
+    const r2 = await fetch("data2.json", {cache:"no-store"});
+    extra = await r2.json();
+  }
+  DATA = decode(payload, extra);
   $("metaRows").textContent = fmt(DATA.meta.rows);
   $("metaSrc").textContent = DATA.meta.source;
   fillSelects();
