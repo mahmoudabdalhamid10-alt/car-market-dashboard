@@ -191,8 +191,25 @@ const state = { brand:"all", gov:"all", trans:"all", yMin:null, yMax:null };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => new Intl.NumberFormat("en-US").format(Math.round(n));
 const money = (n) => fmt(n) + " ج.م";
-const short = (n) => n >= 1e6 ? (n/1e6).toFixed(n>=1e7?0:1).replace(/\.0$/,"") + " مليون"
-                   : (n >= 1e3 ? Math.round(n/1e3) + " ألف" : String(Math.round(n)));
+function short(n){
+  n = Math.round(n);
+  const trim = (v) => (Math.round(v*10)/10).toString().replace(/\.0$/,"");
+  if(n >= 1e6) return trim(n/1e6) + " مليون";
+  if(n >= 1e3) return trim(n/1e3) + " ألف";
+  return String(n);
+}
+
+function niceScale(max){
+  if(!(max > 0)) max = 1;
+  const target = max * 1.1;
+  const rough = target / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  let step = mag * 10;
+  [1, 2, 2.5, 5, 10].forEach(s => { if(step === mag*10 && mag*s >= rough) step = mag*s; });
+  if(max <= 5) step = 1;
+  const top = Math.ceil(target/step) * step;
+  return {top, step, count: Math.round(top/step)};
+}
 
 function median(a){ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y); const m=s.length>>1;
   return s.length%2 ? s[m] : (s[m-1]+s[m])/2; }
@@ -248,16 +265,18 @@ function barsV(el, items, color, tipFmt){
   if(!items.length){ el.innerHTML = '<p class="lede">لا توجد بيانات مطابقة</p>'; return; }
   const w=560, h=250, padB=34, padT=26, padL=6;
   const max = Math.max(...items.map(d=>d.value)) || 1;
+  const scale = niceScale(max);
+  const plotH = h-padB-padT;
   const bw = (w-padL*2)/items.length;
   let svg = `<svg viewBox="0 0 ${w} ${h}" role="img">`;
-  for(let g=0; g<=3; g++){
-    const y = padT + (h-padB-padT) * (g/3);
-    const val = max * (1 - g/3);
-    svg += `<line x1="${padL}" y1="${y}" x2="${w-padL}" y2="${y}" stroke="#1f2c3c" stroke-width="1" stroke-dasharray="${g===3?"0":"3 4"}"/>`;
+  for(let i=0; i<=scale.count; i++){
+    const val = scale.top - i*scale.step;
+    const y = padT + plotH * (1 - val/scale.top);
+    svg += `<line x1="${padL}" y1="${y}" x2="${w-padL}" y2="${y}" stroke="#1f2c3c" stroke-width="1" stroke-dasharray="${i===scale.count?"0":"3 4"}"/>`;
     svg += `<text x="${w-padL-2}" y="${y-5}" fill="#657d99" font-size="10" text-anchor="end" direction="ltr">${short(val)}</text>`;
   }
   items.forEach((d,i)=>{
-    const bh = Math.max(2,(h-padB-padT) * (d.value/max));
+    const bh = Math.max(2, plotH * (d.value/scale.top));
     const x = padL + i*bw;
     svg += `<rect class="bar" data-tip="${tipFmt(d)}" x="${x+1.5}" y="${h-padB-bh}" width="${Math.max(2,bw-3)}" height="${bh}" rx="3" fill="${color}"/>`;
     if(items.length<=18 || i%3===0)
