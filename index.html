@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة تحكم أسعار السيارات المستعملة في مصر</title>
+<style>
+:root{
+  --bg:#0f1720; --card:#17212b; --line:#243140; --ink:#e8eef5; --muted:#93a4b8;
+  --accent:#3fb950; --accent2:#58a6ff; --warn:#d29922;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 28px;border-bottom:1px solid var(--line)}
+h1{margin:0 0 6px;font-size:22px}
+.sub{margin:0;color:var(--muted);font-size:13px}
+.btn{background:var(--accent);color:#06210c;border:0;border-radius:8px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+.btn:hover{filter:brightness(1.08)}
+.filters{display:flex;flex-wrap:wrap;gap:14px;padding:18px 28px;border-bottom:1px solid var(--line);align-items:flex-end}
+.filters label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;min-width:130px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;padding:18px 28px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi-label{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}
+.kpi strong{font-size:22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 28px 26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{margin:0 0 14px;font-size:15px;font-weight:600;color:var(--ink)}
+.chart{min-height:220px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500}
+.foot{padding:16px 28px 28px;color:var(--muted);font-size:12px}
+.toast{position:fixed;inset-inline-start:24px;bottom:24px;background:var(--accent);color:#06210c;padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+@media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>لوحة تحكم سوق السيارات المستعملة في مصر</h1>
+    <p class="sub">بيانات <span id="metaRows">…</span> إعلان · المصدر: <span id="metaSrc">…</span> · بُنيت بـ Python/pandas</p>
+  </div>
+  <button id="exportBtn" class="btn">تنزيل النتائج CSV</button>
+</header>
+
+<section class="filters">
+  <label>الماركة<select id="fBrand"><option value="all">كل الماركات</option></select></label>
+  <label>المحافظة<select id="fGov"><option value="all">كل المحافظات</option></select></label>
+  <label>ناقل الحركة<select id="fTrans"><option value="all">الكل</option></select></label>
+  <label>من سنة<input id="fYMin" type="number" min="1990" max="2026" step="1"></label>
+  <label>إلى سنة<input id="fYMax" type="number" min="1990" max="2026" step="1"></label>
+  <button id="resetBtn" class="btn ghost">إعادة ضبط</button>
+</section>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">عدد الإعلانات</span><strong id="kCount">–</strong></div>
+  <div class="kpi"><span class="kpi-label">وسيط السعر</span><strong id="kMedian">–</strong></div>
+  <div class="kpi"><span class="kpi-label">متوسط السعر</span><strong id="kMean">–</strong></div>
+  <div class="kpi"><span class="kpi-label">وسيط الكيلومترات</span><strong id="kKm">–</strong></div>
+  <div class="kpi"><span class="kpi-label">نسبة الأوتوماتيك</span><strong id="kAuto">–</strong></div>
+</section>
+
+<section class="grid">
+  <div class="card">
+    <h2>وسيط السعر حسب الماركة</h2>
+    <div id="chartBrand" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>عدد الإعلانات حسب سنة الصنع</h2>
+    <div id="chartYear" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>توزيع الأسعار</h2>
+    <div id="chartPrice" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>أكثر الموديلات المعروضة</h2>
+    <table id="tblModels">
+      <thead><tr><th>الماركة</th><th>الموديل</th><th>عدد الإعلانات</th><th>وسيط السعر</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+<footer class="foot">صفحة ثابتة تُبنى من ملف بيانات واحد. الأرقام محسوبة من الإعلانات نفسها، لا مُدخلة يدويًا.</footer>
+<script>
+/* لوحة تحكم سوق السيارات - صفحة ثابتة تقرأ data.json المولد من pipeline.py */
+const COLS = ["brand","model","year","km","transmission","fuel_type","body_type","price","governorate"];
+let DATA = null;
+const state = { brand:"all", gov:"all", trans:"all", yMin:null, yMax:null };
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => new Intl.NumberFormat("en-US").format(Math.round(n));
+const money = (n) => fmt(n) + " ج.م";
+const short = (n) => n >= 1e6 ? (n/1e6).toFixed(n>=1e7?0:1) + "م" : (n>=1e3 ? Math.round(n/1e3)+"ألف" : String(n));
+
+function median(a){ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y); const m=s.length>>1;
+  return s.length%2 ? s[m] : (s[m-1]+s[m])/2; }
+
+function filtered(){
+  return DATA.rows.filter(r =>
+    (state.brand==="all" || r[0]===state.brand) &&
+    (state.gov==="all" || r[8]===state.gov) &&
+    (state.trans==="all" || r[4]===state.trans) &&
+    (state.yMin==null || r[2]>=state.yMin) &&
+    (state.yMax==null || r[2]<=state.yMax));
+}
+
+function barsH(el, items, color){
+  if(!items.length){ el.innerHTML = '<p class="sub">لا توجد بيانات</p>'; return; }
+  const w=520, rowH=26, pad=8, labelW=110, valW=90;
+  const max = Math.max(...items.map(d=>d.value)) || 1;
+  const h = items.length*rowH + pad*2;
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">`;
+  items.forEach((d,i)=>{
+    const y = pad + i*rowH;
+    const track = w-labelW-valW-16;
+    const bw = Math.max(2, track * (d.value/max));
+    const x0 = w-labelW-bw-4;
+    svg += `<text x="${w-4}" y="${y+15}" fill="#93a4b8" font-size="12" text-anchor="end" direction="ltr">${d.label}</text>`;
+    svg += `<rect x="${x0}" y="${y+4}" width="${bw}" height="16" rx="3" fill="${color}"/>`;
+    svg += `<text x="${x0-6}" y="${y+16}" fill="#e8eef5" font-size="11" text-anchor="end" direction="ltr">${d.display}</text>`;
+  });
+  svg += "</svg>";
+  el.innerHTML = svg;
+}
+
+function barsV(el, items, color){
+  if(!items.length){ el.innerHTML = '<p class="sub">لا توجد بيانات</p>'; return; }
+  const w=520, h=230, padB=34, padT=12;
+  const max = Math.max(...items.map(d=>d.value)) || 1;
+  const bw = (w-20)/items.length;
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">`;
+  items.forEach((d,i)=>{
+    const bh = (h-padB-padT) * (d.value/max);
+    const x = 10 + i*bw;
+    svg += `<rect x="${x+1}" y="${h-padB-bh}" width="${Math.max(1,bw-2)}" height="${bh}" rx="2" fill="${color}"/>`;
+    if(items.length<=18 || i%3===0)
+      svg += `<text x="${x+bw/2}" y="${h-14}" fill="#93a4b8" font-size="10" text-anchor="middle" direction="ltr">${d.label}</text>`;
+  });
+  svg += `<line x1="10" y1="${h-padB}" x2="${w-10}" y2="${h-padB}" stroke="#243140"/>`;
+  svg += "</svg>";
+  el.innerHTML = svg;
+}
+
+function render(){
+  const rows = filtered();
+  const prices = rows.map(r=>r[7]);
+  const kms = rows.map(r=>r[3]);
+  $("kCount").textContent = fmt(rows.length);
+  $("kMedian").textContent = rows.length ? money(median(prices)) : "–";
+  $("kMean").textContent = rows.length ? money(prices.reduce((a,b)=>a+b,0)/prices.length) : "–";
+  $("kKm").textContent = rows.length ? fmt(median(kms)) + " كم" : "–";
+  const auto = rows.filter(r=>r[4]==="Automatic").length;
+  $("kAuto").textContent = rows.length ? Math.round(auto/rows.length*100) + "%" : "–";
+
+  const byBrand = {};
+  rows.forEach(r=>{ (byBrand[r[0]] ||= []).push(r[7]); });
+  const brandItems = Object.entries(byBrand)
+    .map(([k,v])=>({label:k, value:median(v), count:v.length, display:short(median(v))}))
+    .sort((a,b)=>b.count-a.count).slice(0,8)
+    .sort((a,b)=>b.value-a.value);
+  barsH($("chartBrand"), brandItems, "#3fb950");
+
+  const byYear = {};
+  rows.forEach(r=>{ byYear[r[2]] = (byYear[r[2]]||0)+1; });
+  barsV($("chartYear"), Object.keys(byYear).map(Number).sort((a,b)=>a-b)
+    .map(y=>({label:String(y), value:byYear[y]})), "#58a6ff");
+
+  const buckets = [0,500e3,1e6,2e6,4e6,8e6,Infinity];
+  const labels = ["<500ألف","500ألف–1م","1–2م","2–4م","4–8م",">8م"];
+  const counts = new Array(labels.length).fill(0);
+  prices.forEach(p=>{ for(let i=0;i<buckets.length-1;i++){ if(p>=buckets[i]&&p<buckets[i+1]){counts[i]++;break;} } });
+  barsV($("chartPrice"), labels.map((l,i)=>({label:l, value:counts[i]})), "#d29922");
+
+  const byModel = {};
+  rows.forEach(r=>{ const k=r[0]+" — "+r[1]; (byModel[k] ||= []).push(r[7]); });
+  const top = Object.entries(byModel).map(([k,v])=>({k, count:v.length, med:median(v)}))
+    .sort((a,b)=>b.count-a.count).slice(0,10);
+  $("tblModels").querySelector("tbody").innerHTML = top.map(t=>{
+    const [b,m] = t.k.split(" — ");
+    return `<tr><td>${b}</td><td>${m}</td><td>${fmt(t.count)}</td><td>${money(t.med)}</td></tr>`;
+  }).join("") || '<tr><td colspan="4">لا توجد بيانات</td></tr>';
+}
+
+function fillSelects(){
+  const brands = [...new Set(DATA.rows.map(r=>r[0]))].sort();
+  const govs = [...new Set(DATA.rows.map(r=>r[8]))].sort();
+  const trans = [...new Set(DATA.rows.map(r=>r[4]))].sort();
+  $("fBrand").insertAdjacentHTML("beforeend", brands.map(b=>`<option value="${b}">${b}</option>`).join(""));
+  $("fGov").insertAdjacentHTML("beforeend", govs.map(g=>`<option value="${g}">${g}</option>`).join(""));
+  $("fTrans").insertAdjacentHTML("beforeend", trans.map(t=>`<option value="${t}">${t}</option>`).join(""));
+  const years = DATA.rows.map(r=>r[2]);
+  $("fYMin").value = Math.min(...years); $("fYMax").value = Math.max(...years);
+  state.yMin = Number($("fYMin").value); state.yMax = Number($("fYMax").value);
+}
+
+function exportCsv(){
+  const rows = filtered();
+  const head = ["brand","model","year","km","transmission","fuel_type","body_type","price","governorate"];
+  const csv = "\uFEFF" + [head.join(",")].concat(rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(","))).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a");
+  a.href = url; a.download = `cars_${rows.length}_rows.csv`; a.click();
+  URL.revokeObjectURL(url);
+  const t = $("toast"); t.textContent = `تم تنزيل ${fmt(rows.length)} صفًا`; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 2200);
+}
+
+function applyQuery(){
+  const q = new URLSearchParams(location.search);
+  if(q.get("brand")) { state.brand = q.get("brand"); $("fBrand").value = state.brand; }
+  if(q.get("gov")) { state.gov = q.get("gov"); $("fGov").value = state.gov; }
+  if(q.get("trans")) { state.trans = q.get("trans"); $("fTrans").value = state.trans; }
+  if(q.get("yMin")) { state.yMin = Number(q.get("yMin")); $("fYMin").value = state.yMin; }
+  if(q.get("yMax")) { state.yMax = Number(q.get("yMax")); $("fYMax").value = state.yMax; }
+}
+
+function decode(p){
+  const d = p.dict;
+  return {meta: p.meta, rows: p.rows.map(r => [
+    d.b[r[0]], d.m[r[1]], r[2], r[3]*1000, d.t[r[4]], d.f[r[5]], d.y[r[6]], r[7]*1000, d.g[r[8]]
+  ])};
+}
+
+async function boot(){
+  const res = await fetch("data.json", {cache:"no-store"});
+  DATA = decode(await res.json());
+  $("metaRows").textContent = fmt(DATA.meta.rows);
+  $("metaSrc").textContent = DATA.meta.source;
+  fillSelects();
+  $("fBrand").onchange = e => { state.brand = e.target.value; render(); };
+  $("fGov").onchange = e => { state.gov = e.target.value; render(); };
+  $("fTrans").onchange = e => { state.trans = e.target.value; render(); };
+  $("fYMin").onchange = e => { state.yMin = Number(e.target.value); render(); };
+  $("fYMax").onchange = e => { state.yMax = Number(e.target.value); render(); };
+  $("resetBtn").onclick = () => {
+    state.brand="all"; state.gov="all"; state.trans="all";
+    const years = DATA.rows.map(r=>r[2]);
+    state.yMin=Math.min(...years); state.yMax=Math.max(...years);
+    $("fBrand").value="all"; $("fGov").value="all"; $("fTrans").value="all";
+    $("fYMin").value=state.yMin; $("fYMax").value=state.yMax; render();
+  };
+  $("exportBtn").onclick = exportCsv;
+  applyQuery();
+  render();
+}
+boot();
+</script>
+</body>
+</html>
