@@ -313,6 +313,7 @@ function render(){
   }).join("") || '<tr><td colspan="4">لا توجد بيانات</td></tr>';
 
   markActive();
+  syncUrl();
 }
 
 function markActive(){
@@ -347,6 +348,19 @@ function exportCsv(){
   URL.revokeObjectURL(url);
   const t = $("toast"); t.textContent = `تم تنزيل ${fmt(rows.length)} صفًا`; t.classList.add("show");
   setTimeout(()=>t.classList.remove("show"), 2400);
+}
+
+function syncUrl(){
+  const q = new URLSearchParams();
+  const yMin = state.yMin == null ? DATA.minYear : state.yMin;
+  const yMax = state.yMax == null ? DATA.maxYear : state.yMax;
+  if(state.brand !== "all") q.set("brand", state.brand);
+  if(state.gov !== "all") q.set("gov", state.gov);
+  if(state.trans !== "all") q.set("trans", state.trans);
+  if(yMin !== DATA.minYear) q.set("yMin", yMin);
+  if(yMax !== DATA.maxYear) q.set("yMax", yMax);
+  const qs = q.toString();
+  try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "")); } catch(e) {}
 }
 
 function applyQuery(){
